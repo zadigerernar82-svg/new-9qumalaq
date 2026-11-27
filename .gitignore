@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.local
+test-results
+playwright-report
+*.log
+supabase/.temp
+e2e*.log
+test-results-e2e.log

@@ -1,0 +1,15 @@
+# Supabase CLI конфигурациясы (жергілікті даму үшін: `supabase start`)
+project_id = "togyzqumalaq-3d"
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+enable_anonymous_sign_ins = true
+
+[realtime]
+enabled = true
+
+[functions.game]
+# JWT тексеруін функция ішінде өзіміз жасаймыз (auth.getUser), бірақ шлюзде де қосулы қалады.
+verify_jwt = true
