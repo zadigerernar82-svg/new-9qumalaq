@@ -133,10 +133,11 @@ test('2D fallback: WebGL жоқ режимде де ойын жұмыс істе
   await expect(page.locator('.board2d')).toBeVisible();
 });
 
-test('онлайн: backend қосылмаса, бұл ашық айтылады', async ({ page }) => {
+test('онлайн: Supabase-ке қосылып, лобби ашылады', async ({ page }) => {
   await boot(page, { graphics: '2d' });
   await page.getByTestId('menu-online').click();
-  await expect(page.getByTestId('online-not-configured')).toBeVisible();
+  await expect(page.getByTestId('online-not-configured')).toHaveCount(0);
+  await expect(page.getByTestId('create-room')).toBeVisible({ timeout: 20000 });
 });
 
 test('телефон өлшемі: мәзір мен тақта сыяды @mobile', async ({ page }) => {

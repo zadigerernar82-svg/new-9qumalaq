@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:online": "vitest run tests/online",
     "test:e2e": "playwright test",
+    "test:online:ui": "node tests/e2e-online/two-players.mjs",
     "typecheck": "tsc -b",
     "sync:engine": "node scripts/sync-engine.mjs"
   },

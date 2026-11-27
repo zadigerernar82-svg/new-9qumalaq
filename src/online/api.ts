@@ -1,12 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { GameState } from '../engine/rules';
+import { DEFAULT_SUPABASE_ANON_KEY, DEFAULT_SUPABASE_URL } from './config';
 
 /**
  * Supabase клиенті. Браузерде тек публикалық URL және anon key қолданылады.
  * service_role кілті тек Edge Function ішінде (сервер жағында) болады.
  */
-const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_SUPABASE_URL;
+const KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || DEFAULT_SUPABASE_ANON_KEY;
 
 export const supabaseConfigured = !!(URL && KEY && !URL.includes('YOUR-PROJECT'));
 

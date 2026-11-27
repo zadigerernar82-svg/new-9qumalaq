@@ -85,6 +85,10 @@ Engine API: `createInitialState`, `getLegalMoves`, `applyMove`, `evaluateResult`
 
 ## 4. Онлайн режим: Supabase баптау
 
+> ✅ **Қазір қосулы:** Supabase жобасы `togyzqumalaq-3d` (ref `zpmriuzzjwpawuuaikkj`, eu-central-1) — миграция орындалған,
+> `game` функциясы жарияланған, анонимді кіру қосулы. Жергілікті `.env` толтырылған. Vercel-де тек 5-бөлімдегі
+> екі айнымалыны қосу қалды. Төмендегі нұсқаулық — жаңа жобаға қайта орнату үшін.
+
 Онлайн режим **тек нақты Supabase жобасы қосылғанда** жұмыс істейді. Конфигурация жоқ болса, қолданба мұны
 ашық айтады (жалған «онлайн» көрсетпейді).
 
@@ -133,6 +137,10 @@ vercel env add VITE_SUPABASE_URL
 vercel env add VITE_SUPABASE_ANON_KEY
 vercel --prod
 ```
+Айнымалы атаулары: URL үшін `VITE_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_URL`, кілт үшін
+`VITE_SUPABASE_ANON_KEY` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_ANON_KEY` — кез келгені жарайды (`vite.config.ts`).
+Олар **build** кезінде қолжетімді болуы керек; өзгерткен соң міндетті түрде Redeploy жасаңыз.
+
 Немесе GitHub репозиторийін Vercel Dashboard-та импорттаңыз — `vercel.json` дайын (build: `npm run build`, output: `dist`).
 Supabase → Authentication → URL Configuration бөліміне Vercel доменін қосыңыз.
 
@@ -168,8 +176,7 @@ Supabase → Authentication → URL Configuration бөліміне Vercel дом
 - Тұздық міндетті түрде алынады (таңдау диалогы жоқ) — 3-бөлімді қараңыз.
 - Қазақша TTS: браузерде `kk` дауысы болса ғана «Тыңдау» батырмасы шығады; болмаса мәтін толық жұмыс істейді.
 - Texture compression (KTX2) қолданылмайды, себебі барлық текстура процедуралық (Canvas) және кішкентай.
-- Онлайн интеграциялық тесттер мен онлайн режимнің өзі нақты Supabase жобасында **іске қосылып тексерілмеді**
-  (кілттер жоқ). Код, SQL және тесттер дайын.
+- Онлайн режим нақты Supabase жобасында тексерілді (TEST_RESULTS.md). Vercel production доменіндегі жұмысы тексерілмеді.
 - Tailwind CSS орнына CSS айнымалыларымен жазылған жеңіл стиль файлы қолданылды (тәуелділік аз, тақырыптар оңай).
 
 ## 9. Басқару

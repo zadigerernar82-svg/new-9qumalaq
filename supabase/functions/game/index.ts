@@ -103,6 +103,7 @@ async function commit(
     if (msg.includes('stale_version')) throw new HttpError(409, 'stale_version');
     if (msg.includes('duplicate_move') || msg.includes('duplicate key')) throw new HttpError(409, 'duplicate_move');
     if (msg.includes('room_not_found')) throw new HttpError(404, 'room_not_found');
+    console.error('tq_commit', msg);
     throw new HttpError(500, 'db_error');
   }
   return data as Room;
@@ -157,7 +158,10 @@ async function handle(uid: string, body: Record<string, unknown>): Promise<Room>
           .select('*')
           .single();
         if (!error) return data as Room;
-        if (!String(error.message).includes('duplicate')) throw new HttpError(500, 'db_error');
+        if (!String(error.message).includes('duplicate')) {
+          console.error('create', error.message);
+          throw new HttpError(500, 'db_error');
+        }
       }
       throw new HttpError(500, 'code_generation_failed');
     }
@@ -274,8 +278,20 @@ Deno.serve(async (req) => {
     if (!token) throw new HttpError(401, 'unauthorized');
     const { data: auth, error } = await admin.auth.getUser(token); // қатысушының identity
     if (error || !auth.user) throw new HttpError(401, 'unauthorized');
-    const body = await req.json().catch(() => ({}));
-    const room = await handle(auth.user.id, body as Record<string, unknown>);
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    // Жүрістен басқа әрекеттер (дайын, реванш, қосылу...) бір мезетте келсе,
+    // бөлме қайта оқылып, әрекет қайталанады. Жүріс үшін ескірген version — әрқашан қате.
+    let room: Room | null = null;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        room = await handle(auth.user.id, body);
+        break;
+      } catch (e) {
+        const retryable = e instanceof HttpError && e.code === 'stale_version' && body.action !== 'move' && attempt < 4;
+        if (!retryable) throw e;
+        await new Promise((r) => setTimeout(r, 30 + Math.random() * 70));
+      }
+    }
     return json(200, { room, serverNow: Date.now() });
   } catch (e) {
     if (e instanceof HttpError) return json(e.status, { error: e.code });

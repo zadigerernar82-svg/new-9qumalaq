@@ -67,19 +67,20 @@ alter table public.join_attempts enable row level security;
 drop policy if exists rooms_select_participants on public.rooms;
 create policy rooms_select_participants on public.rooms
   for select to authenticated
-  using (auth.uid() = host_id or auth.uid() = guest_id);
+  using ((select auth.uid()) = host_id or (select auth.uid()) = guest_id);
 
 drop policy if exists moves_select_participants on public.room_moves;
 create policy moves_select_participants on public.room_moves
   for select to authenticated
   using (exists (
     select 1 from public.rooms r
-    where r.id = room_moves.room_id and (auth.uid() = r.host_id or auth.uid() = r.guest_id)
+    where r.id = room_moves.room_id and ((select auth.uid()) = r.host_id or (select auth.uid()) = r.guest_id)
   ));
 -- join_attempts: ешқандай клиенттік саясат жоқ.
 
 revoke insert, update, delete on public.rooms, public.room_moves, public.join_attempts from anon, authenticated;
 revoke select on public.join_attempts from anon, authenticated;
+revoke select on public.rooms, public.room_moves from anon;
 grant select on public.rooms, public.room_moves to authenticated;
 
 -- ------------------------------------------------------------------ Realtime

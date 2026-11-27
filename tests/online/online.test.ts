@@ -6,8 +6,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 
-const URL = process.env.SUPABASE_TEST_URL;
-const KEY = process.env.SUPABASE_TEST_ANON_KEY;
+const URL = process.env.SUPABASE_TEST_URL || process.env.VITE_SUPABASE_URL;
+const KEY = process.env.SUPABASE_TEST_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 const enabled = !!(URL && KEY);
 
 async function anonClient(): Promise<{ c: SupabaseClient; uid: string }> {
