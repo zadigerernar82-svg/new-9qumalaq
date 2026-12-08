@@ -96,6 +96,33 @@ describe.skipIf(!enabled)('онлайн: екі бөлек клиент (нақ�
   });
 });
 
+describe.skipIf(!enabled)('онлайн: ашық бөлмелер лоббиі (нақты backend)', () => {
+  it('ашық бөлме тізімде көрінеді, жабық бөлме көрінбейді, тізімде құпия өрістер жоқ', async () => {
+    const A = await anonClient();
+    const B = await anonClient();
+    const pub = await call(A.c, { action: 'create', name: 'Ашық', avatar: 'arman', timeMs: null, isPublic: true });
+    const priv = await call(A.c, { action: 'create', name: 'Жабық', avatar: 'dana', timeMs: null, isPublic: false });
+    expect(pub.ok && priv.ok).toBe(true);
+    const pubCode = pub.ok ? pub.room.code : '';
+    const privCode = priv.ok ? priv.room.code : '';
+
+    const { data } = await B.c.functions.invoke('game', { body: { action: 'list' } });
+    const rooms = data.rooms as Record<string, unknown>[];
+    const codes = rooms.map((r) => r.code);
+    expect(codes).toContain(pubCode);
+    expect(codes).not.toContain(privCode);
+    const mine = rooms.find((r) => r.code === pubCode)!;
+    expect(mine.mine).toBe(false);
+    for (const key of ['id', 'host_id', 'state', 'guest_id']) expect(mine).not.toHaveProperty(key);
+
+    // B кодсыз қосылады → бөлме толады → тізімнен шығады
+    const joined = await call(B.c, { action: 'join', code: pubCode, name: 'Қонақ', avatar: 'timur' });
+    expect(joined.ok).toBe(true);
+    const after = await B.c.functions.invoke('game', { body: { action: 'list' } });
+    expect((after.data.rooms as { code: string }[]).map((r) => r.code)).not.toContain(pubCode);
+  });
+});
+
 describe.skipIf(enabled)('онлайн интеграциялық тесттер', () => {
   it.skip('SUPABASE_TEST_URL / SUPABASE_TEST_ANON_KEY берілмеген — backend тесттері орындалмады', () => undefined);
 });

@@ -43,7 +43,44 @@ type Room = {
   turn_started_at: string | null;
   rematch_host: boolean;
   rematch_guest: boolean;
+  is_public: boolean;
 };
+
+/** Лоббидегі ашық бөлменің қауіпсіз көрінісі (ID, ойын күйі жоқ). */
+type PublicRoom = {
+  code: string;
+  hostName: string;
+  hostAvatar: string;
+  timeMs: number | null;
+  createdAt: string;
+  mine: boolean;
+};
+
+/** Иесі осынша уақыт белгі бермесе, бөлме лоббиден жасырылады. */
+const LOBBY_TTL_MS = 90_000;
+
+async function listPublic(uid: string): Promise<PublicRoom[]> {
+  await rateOk(uid, 'list', 60, 60);
+  const since = new Date(Date.now() - LOBBY_TTL_MS).toISOString();
+  const { data, error } = await admin
+    .from('rooms')
+    .select('code, host_id, host_name, host_avatar, time_control_ms, created_at')
+    .eq('is_public', true)
+    .eq('status', 'waiting')
+    .is('guest_id', null)
+    .gte('updated_at', since)
+    .order('updated_at', { ascending: false })
+    .limit(30);
+  if (error) throw new HttpError(500, 'db_error');
+  return (data ?? []).map((r) => ({
+    code: r.code,
+    hostName: r.host_name,
+    hostAvatar: r.host_avatar,
+    timeMs: r.time_control_ms,
+    createdAt: r.created_at,
+    mine: r.host_id === uid,
+  }));
+}
 
 class HttpError extends Error {
   constructor(public status: number, public code: string) {
@@ -154,7 +191,14 @@ async function handle(uid: string, body: Record<string, unknown>): Promise<Room>
       for (let attempt = 0; attempt < 6; attempt++) {
         const { data, error } = await admin
           .from('rooms')
-          .insert({ code: randomCode(), host_id: uid, host_name: name, host_avatar: cleanAvatar(body.avatar), time_control_ms: timeMs })
+          .insert({
+            code: randomCode(),
+            host_id: uid,
+            host_name: name,
+            host_avatar: cleanAvatar(body.avatar),
+            time_control_ms: timeMs,
+            is_public: body.isPublic === true,
+          })
           .select('*')
           .single();
         if (!error) return data as Room;
@@ -176,6 +220,16 @@ async function handle(uid: string, body: Record<string, unknown>): Promise<Room>
       if (room.host_id === uid || room.guest_id === uid) return room; // қайта қосылу — орын сақталады
       if (room.guest_id || room.status !== 'waiting') throw new HttpError(409, 'room_full'); // сыйымдылық — 2
       return commit(room, { guest_id: uid, guest_name: cleanName(body.name), guest_avatar: cleanAvatar(body.avatar), guest_ready: false });
+    }
+    case 'ping': {
+      // Бөлме иесі күту бөлмесінде отырғанын білдіреді (ашық бөлме лоббиде көрініп тұрады).
+      // version өзгермейді — бұл ойын күйіне әсер етпейді.
+      const room = await loadRoom(body.roomId);
+      assertMember(room, uid);
+      if (room.host_id === uid && room.status === 'waiting') {
+        await admin.from('rooms').update({ updated_at: new Date(now).toISOString() }).eq('id', room.id).eq('host_id', uid);
+      }
+      return room;
     }
     case 'profile': {
       const room = await loadRoom(body.roomId);
@@ -279,6 +333,9 @@ Deno.serve(async (req) => {
     const { data: auth, error } = await admin.auth.getUser(token); // қатысушының identity
     if (error || !auth.user) throw new HttpError(401, 'unauthorized');
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    if (body.action === 'list') {
+      return json(200, { rooms: await listPublic(auth.user.id), serverNow: Date.now() });
+    }
     // Жүрістен басқа әрекеттер (дайын, реванш, қосылу...) бір мезетте келсе,
     // бөлме қайта оқылып, әрекет қайталанады. Жүріс үшін ескірген version — әрқашан қате.
     let room: Room | null = null;

@@ -29,18 +29,30 @@ async function device(name, avatar, viewport) {
 const step = (m) => console.log('✔', m);
 
 const A = await device('Әлішер', 'arman', { width: 1100, height: 720 });
+// «Ашық бөлме» әдепкі бойынша қосулы
+if (!(await A.page.getByTestId('public-toggle').isChecked())) await A.page.getByTestId('public-toggle').check();
 await A.page.getByTestId('create-room').click();
 const code = (await A.page.getByTestId('room-code').locator('b').textContent()).trim();
-step(`бөлме құрылды: ${code}`);
+await A.page.getByTestId('room-kind').filter({ hasText: 'Ашық' }).waitFor({ timeout: 5000 });
+step(`ашық бөлме құрылды: ${code}`);
 
-// Екінші құрылғы шақыру сілтемесімен кіреді (?room=CODE)
+// Екінші құрылғы кодсыз, лоббидегі «Ашық бөлмелер» тізімінен қосылады
 const B = await device('Аружан', 'aruzhan', { width: 412, height: 860 });
-await B.page.goto(`${base}/?room=${code}`);
-await B.page.getByTestId('online-name').fill('Аружан');
-await B.page.getByTestId('on-char-aruzhan').click();
-await B.page.getByTestId('join-room').click();
+const joinBtn = B.page.getByTestId(`join-open-${code}`);
+await joinBtn.waitFor({ timeout: 15000 });
+step('бөлме екінші құрылғының лоббиінде көрінді (кодсыз)');
+await joinBtn.click();
 await A.page.getByText('Аружан').first().waitFor({ timeout: 15000 });
-step('екінші ойыншы сілтеме арқылы қосылды, есімі бірінші құрылғыда көрінді (Realtime)');
+step('екінші ойыншы тізімнен бір басумен қосылды, есімі бірінші құрылғыда көрінді (Realtime)');
+
+// Толған бөлме лоббиден жоғалады (үшінші құрылғы оны көрмейді)
+const C = await device('Бөгде', 'timur', { width: 412, height: 860 });
+await C.page.getByTestId('open-rooms').waitFor({ state: 'attached', timeout: 15000 });
+await C.page.waitForTimeout(4500);
+const stillListed = await C.page.getByTestId(`join-open-${code}`).count();
+if (stillListed) throw new Error('толған бөлме лоббиде қалып қойды');
+step('толған бөлме үшінші адамның лоббиінен жоғалды');
+await C.ctx.close();
 
 await A.page.getByTestId('ready-btn').click();
 await B.page.getByTestId('ready-btn').click();

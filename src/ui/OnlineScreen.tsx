@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { validateName } from '../game/characters';
-import { callGame, ensureSession, GameApiError, supabaseConfigured, type RoomRow } from '../online/api';
+import {
+  callGame,
+  ensureSession,
+  GameApiError,
+  listPublicRooms,
+  serverNow,
+  supabaseConfigured,
+  type PublicRoom,
+  type RoomRow,
+} from '../online/api';
 import { seatOf, useOnlineGame, useRoom } from '../online/useOnlineGame';
 import { useSettings } from '../state/settings';
 import { readJSON, writeJSON } from '../state/storage';
@@ -31,6 +40,8 @@ export default function OnlineScreen({ initialCode, onExit }: { initialCode?: st
   const [err, setErr] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isPublic, setIsPublic] = useState(() => readJSON<boolean>('tq.publicRoom', true));
+  const [publicRooms, setPublicRooms] = useState<PublicRoom[] | null>(null);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -43,11 +54,39 @@ export default function OnlineScreen({ initialCode, onExit }: { initialCode?: st
 
   // Бұрынғы бөлмеге қайта кіргенде, бөлме жабылған/бөтен болса — тазалау
   useEffect(() => {
-    if (room && uid && room.host_id !== uid && room.guest_id !== uid) {
+    if (room && uid && ((room.host_id !== uid && room.guest_id !== uid) || room.status === 'abandoned')) {
       setRoomId(null);
       writeJSON('tq.onlineRoom', null);
     }
   }, [room, uid]);
+
+  // Лобби: ашық бөлмелер тізімі әр 4 секунд сайын жаңарады
+  const inLobby = !!uid && !roomId;
+  useEffect(() => {
+    if (!inLobby) return;
+    let alive = true;
+    const load = () =>
+      listPublicRooms()
+        .then((r) => alive && setPublicRooms(r))
+        .catch(() => alive && setPublicRooms((p) => p ?? []));
+    void load();
+    const id = window.setInterval(load, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [inLobby]);
+
+  // Ашық бөлменің иесі күтіп отырғанда серверге «осындамын» белгісін береді;
+  // иесі бетті жапса, бөлме 90 секундтан кейін лоббиден жасырылады.
+  const hosting = !!room && !!uid && room.host_id === uid && room.status === 'waiting' && !!room.is_public;
+  const hostingRoomId = hosting ? room!.id : null;
+  useEffect(() => {
+    if (!hostingRoomId) return;
+    const ping = () => void callGame({ action: 'ping', roomId: hostingRoomId }).catch(() => undefined);
+    const id = window.setInterval(ping, 30000);
+    return () => window.clearInterval(id);
+  }, [hostingRoomId]);
 
   if (!supabaseConfigured) {
     return (
@@ -122,6 +161,9 @@ export default function OnlineScreen({ initialCode, onExit }: { initialCode?: st
       <div className="screen text-screen">
         <TopBar title={t('online.title')} onBack={leave} />
         <div className="card waiting">
+          <span className={`room-kind ${room.is_public ? 'public' : 'private'}`} data-testid="room-kind">
+            {room.is_public ? `🌍 ${t('online.publicRoom')}` : `🔒 ${t('online.privateRoom')}`}
+          </span>
           <div className="room-code" data-testid="room-code">
             <small>{t('online.code')}</small>
             <b>{room.code}</b>
@@ -192,10 +234,29 @@ export default function OnlineScreen({ initialCode, onExit }: { initialCode?: st
               </button>
             ))}
           </div>
+          <label className="set-row toggle public-toggle">
+            <span>
+              🌍 {t('online.publicRoom')}
+              <small className="muted"> — {t('online.publicHint')}</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(e) => {
+                setIsPublic(e.target.checked);
+                writeJSON('tq.publicRoom', e.target.checked);
+              }}
+              data-testid="public-toggle"
+            />
+          </label>
           <button
             className="btn primary big"
             disabled={busy}
-            onClick={() => void run(() => callGame({ action: 'create', name: validateName(name)!, avatar, timeMs: time ? time * 60000 : null }))}
+            onClick={() =>
+              void run(() =>
+                callGame({ action: 'create', name: validateName(name)!, avatar, timeMs: time ? time * 60000 : null, isPublic }),
+              )
+            }
             data-testid="create-room"
           >
             ＋ {t('online.create')}
@@ -222,6 +283,41 @@ export default function OnlineScreen({ initialCode, onExit }: { initialCode?: st
             </button>
           </div>
           {err && <p className="error">{err}</p>}
+        </section>
+        <section className="card lobby-card">
+          <h2>
+            🌍 {t('online.openRooms')} {publicRooms && publicRooms.length > 0 && <span className="count-badge">{publicRooms.length}</span>}
+          </h2>
+          {publicRooms === null && <p className="muted">{t('online.connecting')}</p>}
+          {publicRooms?.length === 0 && <p className="muted" data-testid="no-open-rooms">{t('online.noOpenRooms')}</p>}
+          <ul className="open-rooms" data-testid="open-rooms">
+            {publicRooms?.map((r) => {
+              const mins = Math.max(0, Math.round((serverNow() - new Date(r.createdAt).getTime()) / 60000));
+              return (
+                <li key={r.code}>
+                  <Avatar id={r.hostAvatar} size={40} />
+                  <div className="or-info">
+                    <b>{r.hostName}</b>
+                    <small className="muted">
+                      ⏱ {r.timeMs ? `${r.timeMs / 60000} ${t('setup.min')}` : t('setup.unlimited')} · {mins} {t('setup.min')}
+                    </small>
+                  </div>
+                  {r.mine ? (
+                    <span className="muted small">{t('online.you')}</span>
+                  ) : (
+                    <button
+                      className="btn primary small"
+                      disabled={busy}
+                      onClick={() => void run(() => callGame({ action: 'join', code: r.code, name: validateName(name)!, avatar }))}
+                      data-testid={`join-open-${r.code}`}
+                    >
+                      {t('online.joinOpen')}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </section>
       </div>
     </div>

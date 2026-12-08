@@ -39,6 +39,7 @@ export interface RoomRow {
   turn_started_at: string | null;
   rematch_host: boolean;
   rematch_guest: boolean;
+  is_public?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -65,7 +66,8 @@ let serverOffset = 0;
 export const serverNow = () => Date.now() + serverOffset;
 
 type Action =
-  | { action: 'create'; name: string; avatar: string; timeMs: number | null }
+  | { action: 'create'; name: string; avatar: string; timeMs: number | null; isPublic?: boolean }
+  | { action: 'ping'; roomId: string }
   | { action: 'join'; code: string; name: string; avatar: string }
   | { action: 'profile'; roomId: string; name: string; avatar: string }
   | { action: 'ready'; roomId: string; ready: boolean }
@@ -92,6 +94,23 @@ export async function callGame(body: Action): Promise<RoomRow> {
   }
   if (data?.serverNow) serverOffset = data.serverNow - Date.now();
   return data.room as RoomRow;
+}
+
+/** Лоббидегі ашық бөлме (сервер тек қауіпсіз өрістерді береді). */
+export interface PublicRoom {
+  code: string;
+  hostName: string;
+  hostAvatar: string;
+  timeMs: number | null;
+  createdAt: string;
+  mine: boolean;
+}
+
+export async function listPublicRooms(): Promise<PublicRoom[]> {
+  const { data, error } = await sb().functions.invoke('game', { body: { action: 'list' } });
+  if (error) throw new GameApiError('network', error.message);
+  if (data?.serverNow) serverOffset = data.serverNow - Date.now();
+  return (data?.rooms ?? []) as PublicRoom[];
 }
 
 export async function fetchRoom(roomId: string): Promise<RoomRow | null> {
