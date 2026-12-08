@@ -1478,3 +1478,66 @@ button {
   width: max-content;
   max-width: calc(100% - 24px);
 }
+
+/* ------------------------------------------------------------ stats: рейтинг */
+.stat-tiles.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.tile.total b {
+  color: var(--text);
+}
+.stats-note {
+  max-width: 760px;
+  margin: 0 auto 16px;
+}
+.rank-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.rank-table th,
+.rank-table td {
+  padding: 6px 8px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+.rank-table th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 800;
+}
+.rank-table .rank-name {
+  text-align: left;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rank-table .win {
+  color: #5fd38f;
+  font-weight: 800;
+}
+.rank-table .loss {
+  color: var(--danger);
+}
+.game-list li.unfinished {
+  opacity: 0.7;
+}
+.gl-winner {
+  color: var(--gold);
+  font-weight: 900;
+}
+.gl-unf {
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 520px) {
+  .stat-tiles.four {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .rank-table th,
+  .rank-table td {
+    padding: 4px;
+    font-size: 13px;
+  }
+}

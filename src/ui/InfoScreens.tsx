@@ -120,8 +120,12 @@ export function StatsScreen({ onBack, onReplay }: { onBack: () => void; onReplay
   return (
     <div className="screen text-screen">
       <TopBar title={t('stats.title')} onBack={onBack} />
-      <div className="stat-tiles">
-        <div className="tile win">
+      <div className="stat-tiles four">
+        <div className="tile total" data-testid="stats-total">
+          <b>{sum.total}</b>
+          <span>{t('stats.total')}</span>
+        </div>
+        <div className="tile win" data-testid="stats-wins">
           <b>{sum.wins}</b>
           <span>{t('stats.wins')}</span>
         </div>
@@ -134,6 +138,41 @@ export function StatsScreen({ onBack, onReplay }: { onBack: () => void; onReplay
           <span>{t('stats.draws')}</span>
         </div>
       </div>
+      <p className="muted small center stats-note">
+        {t('stats.mine')} · {t('stats.storageNote')}
+      </p>
+      {sum.players.length > 0 && (
+        <section className="card">
+          <h2>{t('stats.players')}</h2>
+          <p className="muted small">{t('stats.playersHint')}</p>
+          <table className="rank-table" data-testid="stats-players">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th />
+                <th>{t('stats.games.short')}</th>
+                <th>{t('stats.wins')}</th>
+                <th>{t('stats.losses')}</th>
+                <th>{t('stats.draws')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sum.players.map((p, i) => (
+                <tr key={p.name + i}>
+                  <td>{i + 1}</td>
+                  <td className="rank-name">
+                    <Avatar id={p.avatar} size={28} /> {p.name}
+                  </td>
+                  <td>{p.games}</td>
+                  <td className="win">{p.wins}</td>
+                  <td className="loss">{p.losses}</td>
+                  <td>{p.draws}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <section className="card">
         <h2>{t('stats.achievements')}</h2>
         <div className="ach-grid">
@@ -148,19 +187,25 @@ export function StatsScreen({ onBack, onReplay }: { onBack: () => void; onReplay
       <section className="card">
         <h2>{t('stats.games')}</h2>
         {stats.games.length === 0 && <p className="muted">{t('stats.none')}</p>}
-        <ul className="game-list">
-          {stats.games.map((g) => (
-            <li key={g.id}>
+        <ul className="game-list" data-testid="stats-games">
+          {stats.games.map((g) => {
+            const k = g.result?.kazans ?? g.kazans ?? [0, 0];
+            const w = g.result ? g.result.winner : undefined;
+            return (
+            <li key={g.id} className={g.result ? '' : 'unfinished'}>
               <span className="gl-mode">{t(`mode.${g.mode}` as const)}</span>
               <span className="gl-names">
-                {g.names[0]} <b>{g.result.kazans[0]}</b> : <b>{g.result.kazans[1]}</b> {g.names[1]}
+                <span className={w === 0 ? 'gl-winner' : ''}>{g.names[0]}</span> <b>{k[0]}</b> : <b>{k[1]}</b>{' '}
+                <span className={w === 1 ? 'gl-winner' : ''}>{g.names[1]}</span>
+                {!g.result && <em className="gl-unf"> · {t('stats.unfinished')}</em>}
               </span>
               <span className="muted gl-date">{new Date(g.date).toLocaleDateString()}</span>
               <button className="btn small" onClick={() => onReplay(g)}>
                 {t('stats.replay')}
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       </section>
     </div>

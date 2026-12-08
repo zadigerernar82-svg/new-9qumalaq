@@ -12,7 +12,7 @@ import {
   type Player,
 } from '../engine/rules';
 import type { StringKey } from '../i18n/strings';
-import { recordGame, type AchievementId } from '../state/stats';
+import { recordGame, recordUnfinished, type AchievementId } from '../state/stats';
 import type { GameController } from './controller';
 import type { PlayerInfo } from './types';
 import { usePlayback } from './usePlayback';
@@ -45,6 +45,10 @@ export function useLocalGame(cfg: LocalGameConfig, onAchievements?: (ids: Achiev
   const recorded = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  /** Әр партияның тұрақты id-і: аяқталмаған жазба кейін нәтижемен жаңартылады. */
+  const gameId = useRef(newGameId());
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
 
   useEffect(() => () => bot.cancelAll(), [bot]);
 
@@ -116,27 +120,46 @@ export function useLocalGame(cfg: LocalGameConfig, onAchievements?: (ids: Achiev
     }
   }, [clocks, state.result, state.currentPlayer]);
 
-  // ---- статистика
+  // ---- статистика: әр ойын соңында міндетті түрде сақталады
+  const baseRecord = useCallback(() => {
+    const c = cfgRef.current;
+    const s = stateRef.current;
+    return {
+      id: gameId.current,
+      date: Date.now(),
+      mode: c.mode,
+      names: [c.players[0].name, c.players[1].name] as [string, string],
+      avatars: [c.players[0].avatar, c.players[1].avatar] as [string, string],
+      botLevel: c.botLevel,
+      me: humanSeat,
+      firstPlayer,
+      moves: s.history.map((h) => ({ player: h.player, pit: h.pit })),
+      kazans: [s.kazans[0], s.kazans[1]] as [number, number],
+    };
+  }, [humanSeat, firstPlayer]);
+
   useEffect(() => {
     if (!state.result || recorded.current) return;
     recorded.current = true;
-    const ids = recordGame(
-      {
-        id: `${Date.now()}`,
-        date: Date.now(),
-        mode: cfg.mode,
-        names: [cfg.players[0].name, cfg.players[1].name],
-        avatars: [cfg.players[0].avatar, cfg.players[1].avatar],
-        botLevel: cfg.botLevel,
-        me: humanSeat,
-        firstPlayer,
-        moves: state.history.map((h) => ({ player: h.player, pit: h.pit })),
-        result: state.result,
-      },
-      state.history,
-    );
+    const ids = recordGame({ ...baseRecord(), result: state.result }, state.history);
     if (ids.length) onAchievements?.(ids);
   }, [state.result]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Аяқталмай қалған партияны жазу (шығу, бетті жабу, қайта бастау). */
+  const saveUnfinished = useCallback(() => {
+    const s = stateRef.current;
+    if (recorded.current || s.result || !s.history.length) return;
+    recordUnfinished(baseRecord());
+  }, [baseRecord]);
+
+  useEffect(() => {
+    const onHide = () => saveUnfinished();
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      saveUnfinished(); // экраннан шыққанда (мәзірге қайту)
+    };
+  }, [saveUnfinished]);
 
   const jumpTo = useCallback(
     (s: GameState) => {
@@ -161,11 +184,13 @@ export function useLocalGame(cfg: LocalGameConfig, onAchievements?: (ids: Achiev
   }, [state, cfg.mode, humanSeat, firstPlayer, jumpTo]);
 
   const restart = useCallback(() => {
+    saveUnfinished();
     recorded.current = false;
+    gameId.current = newGameId();
     setClocks(cfg.timeMs ? [cfg.timeMs, cfg.timeMs] : null);
     setPaused(false);
     jumpTo(createInitialState(firstPlayer));
-  }, [cfg.timeMs, firstPlayer, jumpTo]);
+  }, [cfg.timeMs, firstPlayer, jumpTo, saveUnfinished]);
 
   const requestHint = useCallback(() => {
     if (state.result || pb.animating) return;
@@ -210,4 +235,8 @@ export function useLocalGame(cfg: LocalGameConfig, onAchievements?: (ids: Achiev
     botLevel: cfg.botLevel,
   };
   return controller;
+}
+
+function newGameId() {
+  return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }

@@ -126,6 +126,33 @@ test('оқу: сабақ прогресі сақталады', async ({ page }) 
   await expect(page.getByTestId('tut-progress')).toHaveText('1/8');
 });
 
+test('статистика: ойын соңында және шыққанда сақталады, бет жаңарғанда жоғалмайды', async ({ page }) => {
+  await boot(page, { graphics: '2d' });
+  await startLocal(page);
+  // ойынды соңына дейін кездейсоқ заңды жүрістермен ойнау
+  for (let i = 0; i < 400; i++) {
+    if (await page.getByTestId('result').isVisible().catch(() => false)) break;
+    const legal = page.locator('.pit2d.legal');
+    const n = await legal.count();
+    if (!n) continue;
+    await legal.nth(Math.floor(Math.random() * n)).click();
+  }
+  await expect(page.getByTestId('result')).toBeVisible();
+  await page.getByRole('button', { name: 'Мәзірге' }).click();
+  // аяқталмаған ойын: бір жүріс жасап, шығу
+  await startLocal(page);
+  await page.getByTestId('pit-6').click();
+  await page.getByTestId('exit-btn').click();
+  await page.getByTestId('confirm-yes').click();
+  // «сілтемеге қайта кіру»
+  await page.reload();
+  await page.getByTestId('menu-stats').click();
+  await expect(page.getByTestId('stats-total')).toContainText('2');
+  await expect(page.getByTestId('stats-players')).toContainText('Әлішер');
+  await expect(page.getByTestId('stats-games').locator('li')).toHaveCount(2);
+  await expect(page.getByTestId('stats-games')).toContainText('аяқталмаған');
+});
+
 test('2D fallback: WebGL жоқ режимде де ойын жұмыс істейді', async ({ page }) => {
   await boot(page, { graphics: '2d' });
   await startLocal(page);

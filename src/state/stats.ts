@@ -10,11 +10,14 @@ export interface SavedGame {
   names: [string, string];
   avatars: [string, string];
   botLevel?: string;
-  /** Адам ойыншының орны (бот/онлайн режимде статистика үшін). */
+  /** Адам ойыншының орны (бот/онлайн режимде «менің» нәтижем үшін). */
   me?: Player;
   firstPlayer: Player;
   moves: { player: Player; pit: number }[];
-  result: GameResult;
+  /** null — ойын аяқталмай тасталды (шығу, бетті жабу, қайта бастау). */
+  result: GameResult | null;
+  /** Аяқталмаған ойынның сол сәттегі есебі. */
+  kazans?: [number, number];
 }
 
 export interface Stats {
@@ -36,22 +39,50 @@ export const ACHIEVEMENTS = {
 export type AchievementId = keyof typeof ACHIEVEMENTS;
 
 const KEY = 'tq.stats';
+const MAX_GAMES = 200;
+
+/**
+ * Браузерден деректерді тазаламауды сұрау (Safari/Chrome сақтау орны толғанда
+ * немесе ұзақ кірмегенде localStorage-ты өшіріп жіберуі мүмкін).
+ */
+let persistAsked = false;
+function askPersistentStorage() {
+  if (persistAsked) return;
+  persistAsked = true;
+  try {
+    void navigator.storage?.persist?.();
+  } catch {
+    /* ignore */
+  }
+}
 
 export function loadStats(): Stats {
-  return readJSON<Stats>(KEY, { games: [], achievements: [] });
+  const s = readJSON<Stats>(KEY, { games: [], achievements: [] });
+  return { games: Array.isArray(s.games) ? s.games : [], achievements: Array.isArray(s.achievements) ? s.achievements : [] };
+}
+
+function save(s: Stats) {
+  s.games = s.games.slice(0, MAX_GAMES);
+  writeJSON(KEY, s);
+  askPersistentStorage();
 }
 
 export function unlock(id: AchievementId): boolean {
   const s = loadStats();
   if (s.achievements.includes(id)) return false;
   s.achievements.push(id);
-  writeJSON(KEY, s);
+  save(s);
   return true;
 }
 
-export function recordGame(game: SavedGame, history: MoveRecord[]): AchievementId[] {
+/** Бір ойынды сақтау. Сол id бұрын сақталған болса (мысалы, аяқталмаған күйінде) — жаңартылады. */
+function upsert(s: Stats, game: SavedGame) {
+  s.games = [game, ...s.games.filter((g) => g.id !== game.id)];
+}
+
+export function recordGame(game: SavedGame & { result: GameResult }, history: MoveRecord[]): AchievementId[] {
   const s = loadStats();
-  s.games = [game, ...s.games].slice(0, 100);
+  upsert(s, game);
   const unlocked: AchievementId[] = [];
   const add = (id: AchievementId) => {
     if (!s.achievements.includes(id)) {
@@ -60,7 +91,7 @@ export function recordGame(game: SavedGame, history: MoveRecord[]): AchievementI
     }
   };
   add('first_game');
-  if (s.games.length >= 10) add('ten_games');
+  if (s.games.filter((g) => g.result).length >= 10) add('ten_games');
   const me = game.me ?? 0;
   const human = (p: Player) => game.mode === 'local' || p === me;
   if (game.result.winner !== null && human(game.result.winner)) {
@@ -70,19 +101,61 @@ export function recordGame(game: SavedGame, history: MoveRecord[]): AchievementI
   }
   if (history.some((h) => human(h.player) && h.tuzdykCreated >= 0)) add('tuzdyk');
   if (history.some((h) => human(h.player) && h.captured >= 20)) add('big_capture');
-  writeJSON(KEY, s);
+  save(s);
   return unlocked;
 }
 
+/** Аяқталмаған ойынды тарихқа жазу (кем дегенде бір жүріс жасалған болса). */
+export function recordUnfinished(game: Omit<SavedGame, 'result'> & { kazans: [number, number] }) {
+  if (!game.moves.length) return;
+  const s = loadStats();
+  upsert(s, { ...game, result: null });
+  save(s);
+}
+
+export interface PlayerStat {
+  name: string;
+  avatar: string;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+}
+
 export function summarize(stats: Stats) {
+  const finished = stats.games.filter((g): g is SavedGame & { result: GameResult } => !!g.result);
+  // «Менің» нәтижем: бот пен онлайн ойындарда адамның орны белгілі
   let wins = 0;
   let losses = 0;
   let draws = 0;
-  for (const g of stats.games) {
-    if (g.mode === 'local') continue; // бір құрылғыда екі адам — жеке нәтиже емес
+  for (const g of finished) {
+    if (g.mode === 'local') continue;
     if (g.result.winner === null) draws++;
     else if (g.result.winner === (g.me ?? 0)) wins++;
     else losses++;
   }
-  return { wins, losses, draws, total: stats.games.length };
+  // Ойыншылар рейтингі: барлық режим, есім бойынша (бір құрылғыдағы ойындар да)
+  const map = new Map<string, PlayerStat>();
+  for (const g of finished) {
+    for (const seat of [0, 1] as Player[]) {
+      const name = g.names[seat].trim();
+      const key = name.toLocaleLowerCase();
+      const p = map.get(key) ?? { name, avatar: g.avatars[seat], games: 0, wins: 0, losses: 0, draws: 0 };
+      p.games++;
+      if (g.result.winner === null) p.draws++;
+      else if (g.result.winner === seat) p.wins++;
+      else p.losses++;
+      map.set(key, p);
+    }
+  }
+  const players = [...map.values()].sort((a, b) => b.wins - a.wins || a.losses - b.losses || b.games - a.games);
+  return {
+    total: stats.games.length,
+    finished: finished.length,
+    unfinished: stats.games.length - finished.length,
+    wins,
+    losses,
+    draws,
+    players,
+  };
 }
